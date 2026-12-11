@@ -23,6 +23,8 @@ import com.github.thibstars.jhaapi.client.events.EntityEventService;
 import com.github.thibstars.jhaapi.client.events.EntityEventServiceImpl;
 import com.github.thibstars.jhaapi.client.services.LightService;
 import com.github.thibstars.jhaapi.client.services.LightServiceImpl;
+import com.github.thibstars.jhaapi.client.services.TtsService;
+import com.github.thibstars.jhaapi.client.services.TtsServiceImpl;
 import com.github.thibstars.jhaapi.client.states.StatesService;
 import com.github.thibstars.jhaapi.client.states.StatesServiceImpl;
 import com.github.thibstars.jhaapi.client.status.StatusServiceImpl;
@@ -65,6 +67,8 @@ public class HomeAssistantService {
 	private EntityEventService entityEventService;
 
 	private TodoService todoService;
+
+	private TtsService ttsService;
 
 	private volatile boolean connected;
 
@@ -109,6 +113,7 @@ public class HomeAssistantService {
 			entityEventService = new EntityEventServiceImpl(websocketService);
 			entityEventService.start();
 			todoService = new TodoServiceImpl(config);
+			ttsService = new TtsServiceImpl(config);
 		} catch (Exception e) {
 			logger.error(() -> "Failed to start Home Assistant event service", e);
 			closeQuietly();
@@ -241,6 +246,16 @@ public class HomeAssistantService {
 
 	public boolean completeTodoItem(String todoEntityId, String item) {
 		return todoService.setTodoItemCompleted(todoEntityId, item, true);
+	}
+
+	public void speak(String ttsEntityId, String mediaPlayerEntityId, String message) {
+		int separator = ttsEntityId == null ? -1 : ttsEntityId.indexOf(':');
+		if (separator < 0) {
+			ttsService.speak(ttsEntityId, mediaPlayerEntityId, message);
+		} else {
+			ttsService.speak(ttsEntityId.substring(0, separator), ttsEntityId.substring(separator + 1),
+					mediaPlayerEntityId, message);
+		}
 	}
 
 }

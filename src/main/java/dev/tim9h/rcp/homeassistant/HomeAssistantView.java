@@ -69,6 +69,10 @@ public class HomeAssistantView implements Plugin {
 	private final ChangeListener<Boolean> focusListener = (_, _, _) -> eventManager
 			.post(new Event(Event.EVENT_CLI_REQUEST_FOCUS));
 
+	private Setting<String> ttsEntityId;
+
+	private Setting<String> mediaPlayerEntityId;
+
 	@Override
 	public void init() {
 		executor = Executors.newScheduledThreadPool(2, runnable -> {
@@ -86,6 +90,11 @@ public class HomeAssistantView implements Plugin {
 			}
 			startCalendarPolling();
 		});
+
+		ttsEntityId = new Setting<>(settings, eventManager, "homeassistant.entities.tts",
+				"tts.google_translate_en_com");
+		mediaPlayerEntityId = new Setting<>(settings, eventManager, "homeassistant.entities.mediaplayer",
+				"media_player.living_room_home_assistant_voice_media_player");
 	}
 
 	@Override
@@ -276,7 +285,11 @@ public class HomeAssistantView implements Plugin {
 				}).up()
 				// Add a shortcut command "sl" to add a shopping list item
 				.up().command("sl", _ -> eventManager.post("hass", "todo"))
-				.argumentAction(item -> eventManager.post(new Event("hass", "todo", "add", item))).build();
+				.argumentAction(item -> eventManager.post(new Event("hass", "todo", "add", item))).command("tts", _ -> {
+					eventManager.echo("Enter text to speak");
+				}).argumentAction(text -> {
+					service.speak(ttsEntityId.get(), mediaPlayerEntityId.get(), text);
+				}).build();
 	}
 
 	private static String ensureApiSuffix(String url) {
