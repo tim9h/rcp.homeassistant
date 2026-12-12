@@ -250,6 +250,7 @@ public class HomeAssistantService {
 
 	public void speak(String ttsEntityId, String mediaPlayerEntityId, String message) {
 		int separator = ttsEntityId == null ? -1 : ttsEntityId.indexOf(':');
+		logger.debug(() -> "TTS: " + message);
 		if (separator < 0) {
 			ttsService.speak(ttsEntityId, mediaPlayerEntityId, message);
 		} else {

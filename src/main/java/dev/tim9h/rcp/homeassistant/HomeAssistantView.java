@@ -19,6 +19,7 @@ import dev.tim9h.rcp.event.Event;
 import dev.tim9h.rcp.event.EventManager;
 import dev.tim9h.rcp.homeassistant.service.HomeAssistantService;
 import dev.tim9h.rcp.logging.InjectLogger;
+import dev.tim9h.rcp.service.ModeService;
 import dev.tim9h.rcp.settings.Setting;
 import dev.tim9h.rcp.settings.Settings;
 import dev.tim9h.rcp.spi.CommandBuilder;
@@ -35,6 +36,8 @@ import javafx.scene.layout.FlowPane;
 import javafx.util.Pair;
 
 public class HomeAssistantView implements Plugin {
+
+	private static final String EVENT_CONNECTED = "HOMEASSISTANT_READY";
 
 	public static final String SETTING_URL = "homeassistant.url";
 
@@ -56,6 +59,9 @@ public class HomeAssistantView implements Plugin {
 	@Inject
 	private HomeAssistantService service;
 
+	@Inject
+	private ModeService modeService;
+
 	private static final long CALENDAR_INTERVAL_MINUTES = 15;
 
 	private ScheduledExecutorService executor;
@@ -63,6 +69,8 @@ public class HomeAssistantView implements Plugin {
 	private ScheduledFuture<?> calendarTask;
 
 	private volatile long lastCalendarPublish;
+
+	private volatile boolean pluginsInitialized;
 
 	private final Map<String, ToggleButton> lightButtons = new ConcurrentHashMap<>();
 
@@ -80,16 +88,7 @@ public class HomeAssistantView implements Plugin {
 			thread.setDaemon(true);
 			return thread;
 		});
-		executor.execute(() -> {
-			try {
-				if (service.connect()) {
-					refreshLightStates();
-				}
-			} catch (Exception e) {
-				logger.error(() -> "Failed to connect to Home Assistant", e);
-			}
-			startCalendarPolling();
-		});
+		executor.execute(this::connectAndRefresh);
 
 		ttsEntityId = new Setting<>(settings, eventManager, "homeassistant.entities.tts",
 				"tts.google_translate_en_com");
@@ -98,18 +97,33 @@ public class HomeAssistantView implements Plugin {
 	}
 
 	@Override
+	public void onAllPluginsInitialized() {
+		pluginsInitialized = true;
+		notifyConnectedIfReady();
+	}
+
+	@Override
 	public void onShown() {
 		if (executor != null) {
-			executor.execute(() -> {
-				try {
-					if (service.connect()) {
-						refreshLightStates();
-					}
-				} catch (Exception e) {
-					logger.error(() -> "Failed to connect to Home Assistant", e);
-				}
-				startCalendarPolling();
-			});
+			executor.execute(this::connectAndRefresh);
+		}
+	}
+
+	private void connectAndRefresh() {
+		try {
+			if (service.connect()) {
+				notifyConnectedIfReady();
+				refreshLightStates();
+			}
+		} catch (Exception e) {
+			logger.error(() -> "Failed to connect to Home Assistant", e);
+		}
+		startCalendarPolling();
+	}
+
+	private void notifyConnectedIfReady() {
+		if (pluginsInitialized && service.isConnected()) {
+			eventManager.post(EVENT_CONNECTED);
 		}
 	}
 
@@ -288,7 +302,11 @@ public class HomeAssistantView implements Plugin {
 				.argumentAction(item -> eventManager.post(new Event("hass", "todo", "add", item))).command("tts", _ -> {
 					eventManager.echo("Enter text to speak");
 				}).argumentAction(text -> {
-					service.speak(ttsEntityId.get(), mediaPlayerEntityId.get(), text);
+					if (!modeService.isModeActive("dnd")) {
+						service.speak(ttsEntityId.get(), mediaPlayerEntityId.get(), text);
+					} else {
+						logger.debug(() -> "Skipping TTS (DND): " + text);
+					}
 				}).build();
 	}
 
